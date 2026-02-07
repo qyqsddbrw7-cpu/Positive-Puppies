@@ -1,0 +1,106 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Positive Puppies</title>
+  <link rel="manifest" href="./manifest.json" />
+</head>
+
+<body style="font-family:-apple-system, system-ui; max-width:620px; margin:0 auto; padding:16px;">
+  <h2 style="margin:6px 0 14px 0;">🐶 Positive Puppies</h2>
+
+  <img id="pic" alt="Daily dog pic"
+       style="width:100%; border-radius:18px; box-shadow:0 10px 25px rgba(0,0,0,0.12);" />
+
+  <p id="quote" style="font-size:18px; line-height:1.4; margin:14px 0 6px 0;"></p>
+  <p id="signature" style="font-size:20px; margin:0;"><strong></strong></p>
+
+  <hr style="margin:18px 0;" />
+  <p style="opacity:.65; font-size:13px; margin:0;">
+    Tip: On iPhone Safari → Share → Add to Home Screen
+  </p>
+
+<script>
+  // Service worker for install/offline basics
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js");
+  }
+
+  // "Same all day, changes tomorrow" key
+  function todayKey() {
+    const d = new Date();
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
+  // Simple stable hash -> integer
+  function hashToInt(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return Math.abs(h);
+  }
+
+  async function loadQuotes() {
+    const res = await fetch("./assets/quotes.txt", { cache: "no-store" });
+    const text = await res.text();
+    return text.split("\n").map(x => x.trim()).filter(Boolean);
+  }
+
+  // IMPORTANT:
+  // Add your photo filenames for each folder here AFTER you copy pics in.
+  // Example: "Duke": ["duke1.jpg", "duke2.jpg"]
+  const DOGS = {
+  "Bane": ["DSCN0079.JPG", "DSCN0102.JPG", "DSCN0105.JPG", "IMG_0015.JPG", "IMG_0017.JPG", "IMG_0161.JPG", "IMG_0350.JPG", "IMG_0356.JPG", "IMG_0379.JPG", "IMG_0488.JPG", "IMG_0734.JPG", "IMG_1238.JPG", "IMG_1757.JPG", "IMG_2153.JPG", "IMG_2269.JPG", "IMG_2270.JPG", "IMG_2272.JPG", "IMG_2273.JPG", "IMG_2311.JPG", "IMG_2786.JPG", "IMG_2926.JPG", "IMG_3373.JPG", "IMG_3627.JPG", "IMG_3650.JPG", "IMG_3914.JPG", "IMG_4061.JPG", "IMG_4210.JPG", "IMG_4269.JPG", "IMG_4443.jpeg", "IMG_4482.jpeg", "IMG_4688.JPG", "IMG_5197.jpeg", "photo-2.jpg"],
+  "Duke": ["DSCN0050.JPG", "DSCN0051.JPG", "IMG_0042.JPG", "IMG_0110.JPG", "IMG_0135.JPG", "IMG_0176.JPG", "IMG_0177.JPG", "IMG_0235.JPG", "IMG_0238.JPG", "IMG_0360.JPG", "IMG_0415.JPG", "IMG_0421.JPG", "IMG_0422.JPG", "IMG_0573.JPG", "IMG_1105.JPG", "IMG_1800.JPG", "IMG_2015.JPG", "IMG_2181.JPG", "IMG_2795.JPG", "IMG_2910.JPG", "IMG_2963.JPG", "IMG_4238.JPG", "IMG_7571.JPG", "IMG_8414.JPG", "IMG_9335.JPG"],
+  "Duke and Bane": ["IMG_0009.JPG", "IMG_0015.JPG", "IMG_0017.JPG", "IMG_0338.JPG", "IMG_0497.JPG", "IMG_0645.JPG", "IMG_0788.JPG", "IMG_0808.JPG", "IMG_3168.JPG", "IMG_3379.JPG", "IMG_3650.JPG", "IMG_5795.JPG"],
+  "Duke and Oscar": ["IMG_2317.jpeg", "IMG_5695.JPG", "IMG_6468.JPG"],
+  "Oscar": ["62048958104__1EA6BE3A-CC27-4574-9F37-AAAD2001E84C.JPG", "66881814658__67057F7A-F829-4FEC-AEA7-B2AE2F9FB8ED.jpeg", "70527545995__9BC2F0BD-401A-4570-B208-FE23B861AD7A.jpeg", "FullSizeRender (1).jpeg", "FullSizeRender.jpeg", "IMG_2078.jpeg", "IMG_2290.jpeg", "IMG_2400.jpeg", "IMG_2433.jpeg", "IMG_3137.jpeg", "IMG_3359.jpeg", "IMG_3988.jpeg", "IMG_5671.jpeg", "IMG_5704.JPG", "IMG_6114.jpeg", "IMG_7065.jpeg", "IMG_7341.JPG", "IMG_9448.JPG", "IMG_9719.jpeg"],
+};
+
+
+  function encodePathSegment(s) {
+    // handles spaces in folder names like "Duke and Bane"
+    return encodeURIComponent(s);
+  }
+
+  (async function main() {
+    const quotes = await loadQuotes();
+    if (quotes.length === 0) {
+      document.getElementById("quote").innerText = "Add quotes to assets/quotes.txt";
+      return;
+    }
+
+    const dogNames = Object.keys(DOGS).filter(k => Array.isArray(DOGS[k]) && DOGS[k].length > 0);
+    if (dogNames.length === 0) {
+      document.getElementById("quote").innerText =
+        "Next step: add dog photos, then list filenames in the DOGS object in index.html.";
+      document.getElementById("signature").innerText = "";
+      return;
+    }
+
+    const key = todayKey();
+
+    const dogIndex = hashToInt(key + "|dog") % dogNames.length;
+    const dog = dogNames[dogIndex];
+
+    const pics = DOGS[dog];
+    const picIndex = hashToInt(key + "|pic") % pics.length;
+
+    const quoteIndex = hashToInt(key + "|quote") % quotes.length;
+
+    const folder = encodePathSegment(dog);
+    const filename = encodeURIComponent(pics[picIndex]);
+
+    document.getElementById("pic").src = `./assets/dogs/${folder}/${filename}`;
+    document.getElementById("quote").innerText = quotes[quoteIndex];
+    document.getElementById("signature").innerHTML = `<strong>Love ${dog} ❤️</strong>`;
+  })();
+</script>
+</body>
+</html>
